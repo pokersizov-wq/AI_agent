@@ -1,0 +1,7 @@
+2026-06-07 13:45:09 INFO  [SaleController] requestId=req-123 checkId=check-777 start sale
+2026-06-07 13:45:11 INFO  [SetMarkConsumer] requestId=req-123 cis=010460123456789021ABCDEF validate mark
+2026-06-07 13:45:12 ERROR [SetMarkConsumer] requestId=req-123 checkId=check-777 "Товар с этой маркой был продан ранее. Продажа невозможна."
+java.lang.IllegalStateException: duplicate mark
+    at ru.company.mark.MarkValidationService.validateAlreadySold(MarkValidationService.java:8)
+    at ru.company.mark.SetMarkConsumer.process(SetMarkConsumer.java:41)
+2026-06-07 13:45:13 WARN  [SaleController] requestId=req-123 checkId=check-777 sale rejected

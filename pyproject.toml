@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "logwise-agent"
+version = "0.1.0"
+description = "AI-assisted log and source-code analysis agent for technical triage."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [
+  { name = "AI Agent Team" }
+]
+dependencies = []
+
+[project.scripts]
+logwise-agent = "logwise_agent.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

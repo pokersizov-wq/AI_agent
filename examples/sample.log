@@ -1,0 +1,7 @@
+2026-07-22 10:14:03,120 ERROR orders.checkout Checkout failed request_id=req-781
+Traceback (most recent call last):
+  File "/srv/app/src/orders/checkout.py", line 27, in submit_order
+    discount = calculate_discount(customer, subtotal)
+  File "/srv/app/src/orders/pricing.py", line 5, in calculate_discount
+    tier = customer.profile["tier"].lower()
+AttributeError: 'NoneType' object has no attribute 'profile'
