@@ -6,6 +6,8 @@ from datetime import datetime
 from pathlib import Path
 
 from .archive_reader import LogArchiveExtractor
+from .code_investigator import CodeInvestigator
+from .domain_terms import extract_domain_terms
 from .evidence_pack import EvidencePackBuilder
 from .git_forensics import GitForensics
 from .incident_workspace import IncidentWorkspace
@@ -50,12 +52,17 @@ class ForensicTriageRunner:
         seed_lines = tuple(dict.fromkeys([*time_window_lines[:400], *error_lines[:600]]))
         identifiers = scanner.extract_identifiers(seed_lines)
         correlated_lines = scanner.correlate_by_identifiers(scanned_lines, identifiers)
+        domain_terms = extract_domain_terms(description, expected_behavior, extra_terms=keywords)
         search_terms = scanner.extract_search_terms(
             tuple(dict.fromkeys([*seed_lines, *correlated_lines[:300]])),
             identifiers,
-            extra_keywords=keywords,
+            extra_keywords=tuple(dict.fromkeys([*keywords, *domain_terms])),
         )
         code_hits = RepoForensics(max_hits=self.max_code_hits).search(repo_paths, search_terms)
+        code_investigations = CodeInvestigator(max_findings=min(self.max_code_hits, 24)).investigate(
+            repo_paths,
+            tuple(dict.fromkeys([*domain_terms, *search_terms])),
+        )
         git_findings = GitForensics().collect(code_hits, search_terms)
         gaps = self._gaps(
             timestamp=timestamp,
@@ -76,8 +83,10 @@ class ForensicTriageRunner:
             error_lines=error_lines,
             correlated_lines=correlated_lines,
             identifiers=identifiers,
+            domain_terms=domain_terms,
             search_terms=search_terms,
             code_hits=code_hits,
+            code_investigations=code_investigations,
             git_findings=git_findings,
             gaps=gaps,
         )
@@ -90,8 +99,13 @@ class ForensicTriageRunner:
         self._write_json(workspace.intermediate_dir / "error_lines.json", [self._line_to_dict(item) for item in error_lines])
         self._write_json(workspace.intermediate_dir / "correlated_lines.json", [self._line_to_dict(item) for item in correlated_lines])
         self._write_json(workspace.intermediate_dir / "identifiers.json", [asdict(item) for item in identifiers])
+        self._write_json(workspace.intermediate_dir / "domain_terms.json", list(domain_terms))
         self._write_json(workspace.intermediate_dir / "search_terms.json", list(search_terms))
         self._write_json(workspace.intermediate_dir / "code_hits.json", [self._code_hit_to_dict(item) for item in code_hits])
+        self._write_json(
+            workspace.intermediate_dir / "code_investigations.json",
+            [self._code_investigation_to_dict(item) for item in code_investigations],
+        )
         self._write_json(workspace.intermediate_dir / "git_findings.json", [self._git_finding_to_dict(item) for item in git_findings])
         self._write_json(workspace.intermediate_dir / "gaps.json", list(gaps))
 
@@ -105,7 +119,9 @@ class ForensicTriageRunner:
             error_lines=error_lines,
             correlated_lines=correlated_lines,
             identifiers=identifiers,
+            domain_terms=domain_terms,
             code_hits=code_hits,
+            code_investigations=code_investigations,
             git_findings=git_findings,
             gaps=gaps,
         )
@@ -132,6 +148,8 @@ class ForensicTriageRunner:
             gaps.append("Не найден requestId/traceId/checkId/mark/cis; корреляция между логами ограничена.")
         if not code_hits:
             gaps.append("Код по найденным терминам не найден; возможно, указан не тот репозиторий или нужна ветка релиза.")
+        if not context.description and not context.expected_behavior:
+            gaps.append("Нет бизнес-контекста, поэтому доменный поиск по коду ограничен логовыми терминами.")
         if git_findings and not any(item.available for item in git_findings):
             gaps.append("Git недоступен, поэтому commit/blame/regression evidence не собраны.")
         return tuple(gaps)
@@ -173,6 +191,17 @@ class ForensicTriageRunner:
             "term": hit.term,
             "score": hit.score,
             "snippet": hit.snippet,
+        }
+
+    def _code_investigation_to_dict(self, finding) -> dict:
+        return {
+            "repo_path": str(finding.repo_path),
+            "file_path": str(finding.file_path),
+            "line_number": finding.line_number,
+            "matched_terms": list(finding.matched_terms),
+            "score": finding.score,
+            "reason": finding.reason,
+            "excerpt": finding.excerpt,
         }
 
     def _git_finding_to_dict(self, finding) -> dict:

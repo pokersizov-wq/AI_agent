@@ -125,6 +125,8 @@ def should_skip(relative: Path) -> bool:
     parts = set(relative.parts)
     if parts & EXCLUDED_DIRS:
         return True
+    if any(part.endswith(".egg-info") for part in relative.parts):
+        return True
     if relative.name in EXCLUDED_FILES or relative.suffix in EXCLUDED_SUFFIXES:
         return True
     if relative.parts and relative.parts[0] == "incidents" and relative.as_posix() != "incidents/.gitkeep":

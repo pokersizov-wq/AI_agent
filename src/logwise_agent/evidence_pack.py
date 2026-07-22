@@ -6,7 +6,7 @@ import re
 from .log_parser import LogParser
 from .event_ranking import rank_events
 from .models import IncidentContext
-from .triage_models import CodeHit, GitFinding, IdentifierFinding, ScannedLogLine, TriageEvidence
+from .triage_models import CodeHit, CodeInvestigationFinding, GitFinding, IdentifierFinding, ScannedLogLine
 
 
 SIGNAL_RE = re.compile(r"\b(ERROR|FATAL|CRITICAL|WARN|WARNING|Exception|Caused by|Traceback|SQLException|SQLSTATE)\b")
@@ -22,8 +22,10 @@ class EvidencePackBuilder:
         error_lines: tuple[ScannedLogLine, ...],
         correlated_lines: tuple[ScannedLogLine, ...],
         identifiers: tuple[IdentifierFinding, ...],
+        domain_terms: tuple[str, ...],
         search_terms: tuple[str, ...],
         code_hits: tuple[CodeHit, ...],
+        code_investigations: tuple[CodeInvestigationFinding, ...],
         git_findings: tuple[GitFinding, ...],
         gaps: tuple[str, ...],
     ) -> str:
@@ -44,7 +46,9 @@ class EvidencePackBuilder:
         lines.extend(self._log_summary(time_window_lines, error_lines, correlated_lines))
         lines.extend(self._top_stack_traces(error_lines))
         lines.extend(self._identifiers(identifiers))
+        lines.extend(self._domain_terms(domain_terms))
         lines.extend(self._search_terms(search_terms))
+        lines.extend(self._code_investigations(code_investigations))
         lines.extend(self._code_hits(code_hits))
         lines.extend(self._git_findings(git_findings))
         lines.extend(self._gaps(gaps))
@@ -157,6 +161,48 @@ class EvidencePackBuilder:
         lines.append("")
         return lines
 
+    def _domain_terms(self, terms: tuple[str, ...]) -> list[str]:
+        lines = ["## Domain search terms from incident description", ""]
+        if not terms:
+            lines.extend(["No domain terms were extracted from the incident description.", ""])
+            return lines
+        for term in terms[:60]:
+            lines.append(f"- `{term}`")
+        lines.append("")
+        return lines
+
+    def _code_investigations(self, findings: tuple[CodeInvestigationFinding, ...]) -> list[str]:
+        lines = ["## Code investigation facts", ""]
+        if not findings:
+            lines.extend(
+                [
+                    "No high-confidence domain code findings were found. The LLM must not invent code-level conclusions.",
+                    "",
+                ]
+            )
+            return lines
+        lines.extend(
+            [
+                "These findings are ranked by domain relevance before generic log-term matches.",
+                "Use `file:line` citations from this section when making code-level conclusions.",
+                "",
+            ]
+        )
+        for finding in findings[:20]:
+            lines.append(f"### `{self._relative(finding.file_path, finding.repo_path)}:{finding.line_number}`")
+            lines.append("")
+            lines.append(f"- Repo: `{finding.repo_path}`")
+            lines.append(f"- Score: `{finding.score:.3f}`")
+            lines.append(f"- Matched terms: `{', '.join(finding.matched_terms)}`")
+            lines.append(f"- Why suspicious: {finding.reason}")
+            if finding.excerpt:
+                lines.append("")
+                lines.append("```text")
+                lines.append(finding.excerpt)
+                lines.append("```")
+            lines.append("")
+        return lines
+
     def _code_hits(self, hits: tuple[CodeHit, ...]) -> list[str]:
         lines = ["## Code facts", ""]
         if not hits:
@@ -236,6 +282,12 @@ class EvidencePackBuilder:
             "",
             "Ограничения:",
             "- Не выдумывай номер задачи, commit или причину.",
+            "- Любой вывод о коде должен ссылаться на конкретный `file:line` из разделов Code investigation facts или Code facts.",
+            "- Не делай общий вывод вроде 'ошибка в обработке цены', если не можешь указать класс/метод/строку.",
+            "- Отделяй факты из Incident context от фактов из Log facts. Сценарий и цены из описания не являются логовыми фактами.",
+            "- Если сценарий содержит окно подтверждения возраста и повторный скан КМ, сначала проверь control-flow processBarcode/processScannedMark/processScannedExciseForAdd.",
+            "- Строй причинную цепочку по шагам: входной barcode event -> age dialog branch -> передача MarkData/validatedMark -> расчет МРЦ -> addPosition.",
+            "- Игнорируй шумные настройки старта вроде processingUrl/GatewayLogger, если они явно не связаны с доменом инцидента.",
             "- Разделяй факты из логов, факты из кода, git-факты и гипотезы.",
             "- Если данных недостаточно, явно напиши, каких данных не хватает.",
             "- Не делай вывод о регрессии без точки сравнения: версии, даты деплоя, commit, changelog или воспроизводимого отличия.",

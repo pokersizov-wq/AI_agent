@@ -8,5 +8,7 @@ build/
 dist/
 *.egg-info/
 report.md
+web_stdout.log
+web_stderr.log
 incidents/*
 !incidents/.gitkeep

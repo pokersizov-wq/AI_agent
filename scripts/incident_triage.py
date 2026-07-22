@@ -11,6 +11,15 @@ if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
 from logwise_agent.forensic_runner import ForensicTriageRunner  # noqa: E402
+from logwise_agent.investigation_agent import InvestigationAgent  # noqa: E402
+from logwise_agent.llm_client import (  # noqa: E402
+    DEFAULT_LLM_TIMEOUT_SECONDS,
+    DEFAULT_MAX_EVIDENCE_CHARS,
+    DEFAULT_OLLAMA_ENDPOINT,
+    DEFAULT_OLLAMA_MODEL,
+    LlmConfig,
+    OllamaLlmClient,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -33,6 +42,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--expected", help="Expected behavior.")
     parser.add_argument("--keyword", action="append", default=[], help="Extra search keyword. Can be repeated.")
     parser.add_argument("--max-code-hits", type=int, default=80, help="Maximum code hits in evidence pack.")
+    parser.add_argument("--llm", action="store_true", help="Ask local Ollama to review the evidence pack.")
+    parser.add_argument("--llm-review-only", action="store_true", help="Use one-shot evidence review instead of tool-driven investigation.")
+    parser.add_argument("--llm-endpoint", default=DEFAULT_OLLAMA_ENDPOINT, help="Local Ollama chat API endpoint.")
+    parser.add_argument("--llm-model", default=DEFAULT_OLLAMA_MODEL, help="Local Ollama model name.")
+    parser.add_argument("--llm-timeout-seconds", type=int, default=DEFAULT_LLM_TIMEOUT_SECONDS, help="LLM timeout.")
+    parser.add_argument("--max-evidence-chars", type=int, default=DEFAULT_MAX_EVIDENCE_CHARS, help="Evidence characters sent to LLM.")
     return parser
 
 
@@ -67,6 +82,30 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Identifiers found: {len(result.identifiers)}")
     print(f"Code hits found: {len(result.code_hits)}")
     print(f"Gaps: {len(result.gaps)}")
+    if args.llm:
+        try:
+            llm_config = LlmConfig(
+                endpoint=args.llm_endpoint,
+                model=args.llm_model,
+                timeout_seconds=args.llm_timeout_seconds,
+                max_evidence_chars=args.max_evidence_chars,
+            )
+            if args.llm_review_only:
+                review = OllamaLlmClient().review_evidence(
+                    evidence_pack_path=result.evidence_pack_path,
+                    incident_dir=result.incident_dir,
+                    config=llm_config,
+                )
+                print(f"LLM answer: {review.answer_path}")
+            else:
+                investigation = InvestigationAgent().run(evidence=result, repo_paths=repo_paths, config=llm_config)
+                print(f"Investigation answer: {investigation.answer_path}")
+                print(f"Investigation trace: {investigation.trace_path}")
+        except Exception as exc:
+            error_path = result.incident_dir / "llm_error.txt"
+            error_path.write_text(str(exc).rstrip() + "\n", encoding="utf-8")
+            print(f"LLM failed: {exc}", file=sys.stderr)
+            print(f"LLM error: {error_path}")
     return 0
 
 

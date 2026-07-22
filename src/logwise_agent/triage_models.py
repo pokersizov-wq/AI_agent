@@ -50,6 +50,17 @@ class GitFinding:
 
 
 @dataclass(frozen=True)
+class CodeInvestigationFinding:
+    repo_path: Path
+    file_path: Path
+    line_number: int
+    matched_terms: tuple[str, ...]
+    score: float
+    reason: str
+    excerpt: str
+
+
+@dataclass(frozen=True)
 class TriageEvidence:
     incident_dir: Path
     evidence_pack_path: Path
@@ -60,6 +71,8 @@ class TriageEvidence:
     error_lines: tuple[ScannedLogLine, ...]
     correlated_lines: tuple[ScannedLogLine, ...]
     identifiers: tuple[IdentifierFinding, ...]
+    domain_terms: tuple[str, ...]
     code_hits: tuple[CodeHit, ...]
+    code_investigations: tuple[CodeInvestigationFinding, ...]
     git_findings: tuple[GitFinding, ...]
     gaps: tuple[str, ...] = field(default_factory=tuple)

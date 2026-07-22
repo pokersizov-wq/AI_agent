@@ -53,5 +53,8 @@ class ForensicTriageRunnerTests(TestCase):
             self.assertIn("requestId", evidence)
             self.assertIn("java.lang.IllegalStateException", evidence)
             self.assertIn("MarkValidationService.java", evidence)
+            self.assertIn("Code investigation facts", evidence)
             self.assertTrue(result.code_hits)
+            self.assertTrue(result.domain_terms)
+            self.assertTrue(result.code_investigations)
             self.assertTrue(result.identifiers)
